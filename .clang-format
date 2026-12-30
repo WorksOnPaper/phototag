@@ -1,0 +1,28 @@
+# Magic Lantern's doc/CODING_STYLE, for clang-format 18 (in the Docker image):
+#     sh scripts/docker.sh -c 'clang-format-18 -i modules/phototag/*.[ch]'
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+UseTab: Never
+ColumnLimit: 80
+BreakBeforeBraces: Allman
+InsertBraces: true
+IndentCaseLabels: true
+SpaceAfterCStyleCast: true
+SortIncludes: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: true
+AlignEscapedNewlines: Left
+AlignAfterOpenBracket: Align
+BreakBeforeBinaryOperators: NonAssignment
+BreakStringLiterals: false
+Cpp11BracedListStyle: false
+SeparateDefinitionBlocks: Always
+MaxEmptyLinesToKeep: 1
+Macros: ['TASK_LOOP=while (1)']
+MacroBlockBegin: '^(MODULE_INFO_START|MODULE_CONFIGS_START)$'
+MacroBlockEnd: '^(MODULE_INFO_END|MODULE_CONFIGS_END)$'

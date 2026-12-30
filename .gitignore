@@ -1,0 +1,8 @@
+/ml/
+/out/
+/data/private/
+training/*/run_all.py
+training/*/*.ipynb
+__pycache__/
+*.o
+*.CR2

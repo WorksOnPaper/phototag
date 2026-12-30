@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Photo pick</title>
+<style>
+:root{--bg:#161817;--panel:#1f2221;--line:#343938;--ink:#eceeec;--dim:#a0a8a5;--warn:#e3c06a;--focus:#8fc7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:#2a2e2c;border:1px solid var(--line);border-radius:6px;padding:8px 13px}button:hover{background:#343a37}button:disabled{opacity:.45;cursor:default}
+.main,#start label.pick{background:#d9e8df;color:#14201a;border:1px solid #d9e8df;font-weight:600;border-radius:6px}.main:hover{background:#fff}:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#start{max-width:620px;margin:0 auto;padding:9vh 24px}h1{font-size:28px;line-height:1.2;margin:0 0 14px;text-wrap:balance}#start p,#start li{color:#cfd5d2}#start ul{padding-left:20px}#start li{margin:6px 0}
+#start label.pick{display:inline-block;padding:11px 18px;cursor:pointer;margin:8px 0}#start label.pick:focus-within{outline:2px solid var(--focus);outline-offset:2px}#dir{position:absolute;opacity:0;width:1px;height:1px}#n{width:80px;background:#2a2e2c;border:1px solid var(--line);border-radius:6px;padding:7px 9px;margin-left:8px}
+#msg{color:var(--warn);min-height:24px}#bar{height:8px;background:#2a2e2c;border-radius:4px;overflow:hidden;margin-top:18px}#bar i{display:block;height:100%;width:0;background:#7fc8a0}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}#sum{flex:1;min-width:220px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;padding:14px 16px}#grid button{padding:0;border-radius:6px;overflow:hidden;position:relative;aspect-ratio:1;background:#000}#grid img{width:100%;height:100%;object-fit:cover;display:block}
+#grid .off img{opacity:.22;filter:grayscale(1)}#grid .off::after{content:"left out";position:absolute;inset:0;display:grid;place-items:center;font-weight:600}
+</style></head><body>
+<section id="start"><h1>Pick photos for training</h1>
+<p>Choose a folder with photos. The page picks varied and sharp ones, and you take out what you don't want before saving.</p>
+<ul><li>Reads HEIC, JPEG, PNG and WebP. Skips videos.</li><li>Leaves out repeats, and blurred or very dark photos.</li><li>Makes copies of 800 pixels at the most, without the place where they were taken.</li><li>Doesn't change the originals, and sends nothing anywhere.</li></ul>
+<p><label>How many to pick<input id="n" type="number" min="10" max="400" value="120"></label></p>
+<label class="pick">Choose a folder<input type="file" id="dir" webkitdirectory multiple></label>
+<div id="bar" hidden><i></i></div><p id="msg" role="status"></p></section>
+<main id="app" hidden><header><span id="sum" role="status"></span><button id="more">Add 20 more</button><button id="save" class="main">Save the archive</button></header><div id="grid"></div></main>
+<script type="text/plain" id="heif">/*HEIF*/</script>
+<script type="text/plain" id="wrk">/*WORKER*/</script>
+<script>
+'use strict';
+const $=i=>document.getElementById(i);let C=[],picked=[],files=0,videos=0,broken=0;
+const url=URL.createObjectURL(new Blob([$('heif').textContent,'\n',$('wrk').textContent],{type:'text/javascript'}));
+$('dir').onchange=async e=>{
+  const all=[...e.target.files];e.target.value='';if(!all.length)return;const F=[];videos=broken=0;
+  for(const f of all){if(f.name.startsWith('.'))continue;if(/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name))F.push({f});else if(/\.(mov|mp4|m4v|avi)$/i.test(f.name))videos++}
+  files=F.length;if(!files){$('msg').textContent='There are no photos in this folder that the page can read.';return}
+  const want=Math.min(400,Math.max(10,+$('n').value||120));$('dir').disabled=true;$('bar').hidden=false;const bar=$('bar').firstElementChild;
+  /* when it was taken: the date in the file's head, else the file's own */
+  for(let i=0;i<F.length;i+=24){await Promise.all(F.slice(i,i+24).map(async p=>{p.t=p.f.lastModified;try{const m=/(20\d\d):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(new TextDecoder('latin1').decode(await p.f.slice(0,196608).arrayBuffer()));if(m)p.t=+new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])}catch(x){}}));$('msg').textContent=`Looking at the dates: ${Math.min(i+24,F.length)} of ${F.length}`}
+  F.sort((a,b)=>a.t-b.t||(a.f.name<b.f.name?-1:1));let sc=0;F.forEach((p,i)=>{if(i&&p.t-F[i-1].t>180000)sc++;p.scene=sc});
+  /* not all of them are opened: from every scene in turn, till there are four times as many as wanted */
+  const S=[];for(const p of F)(S[p.scene]=S[p.scene]||[]).push(p);const lim=Math.min(F.length,Math.max(300,want*4)),Q=[];
+  const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a},X=mix(S.map(s=>mix([...s])));
+  for(let r=0;Q.length<lim;r++)for(const x of X)if(r<x.length&&Q.length<lim)Q.push(x[r]);
+  const U=Q;
+  C=await open(U,(d,t0)=>{bar.style.width=100*d/U.length+'%';const l=(performance.now()-t0)/d*(U.length-d)/60000;$('msg').textContent=`Opening the photos: ${d} of ${U.length}`+(d>12?l<1?', less than a minute left':`, about ${Math.ceil(l)} min left`:'')});
+  $('dir').disabled=false;$('bar').hidden=true;if(!C.length){$('msg').textContent='Not one photo could be opened.';return}
+  prepare();picked=[];take(want);$('start').hidden=true;$('app').hidden=false;draw()};
+function open(U,tick){return new Promise(done=>{
+  const R=[],t0=performance.now();let at=0,d=0;const N=Math.min(4,Math.max(1,(navigator.hardwareConcurrency||4)-1),U.length);let live=N;
+  for(let k=0;k<N;k++){let w,used=0,cur,to;
+    const fin=r=>{clearTimeout(to);d++;if(r&&!r.error){const p=U[cur];R.push({name:p.f.name,scene:p.scene,t:p.t,jpeg:r.jpeg,w:r.w,h:r.h,sharp:r.sharp,mean:r.mean,d:r.d,on:true})}else broken++;tick(d,t0);next()};
+    const fresh=()=>{if(w)w.terminate();w=new Worker(url);used=0;w.onmessage=e=>e.data.id===cur&&fin(e.data);w.onerror=e=>{e.preventDefault();w.terminate();w=null;fin(null)}};
+    const next=()=>{if(at>=U.length){if(w)w.terminate();if(!--live)done(R);return}if(!w||used++>=40)fresh();cur=at++;to=setTimeout(()=>{w.terminate();w=null;fin(null)},60000);w.postMessage({id:cur,file:U[cur].f})};
+    next()}})}
+/* ---- which ones ---- */
+function prepare(){
+  const s=C.map(c=>c.sharp).sort((a,b)=>a-b),lo=s[s.length*.12|0];
+  for(const c of C){c.q=c.sharp<lo||c.mean<14||c.mean>244?.25:1;const m=c.d.reduce((a,b)=>a+b,0)/192;c.v=new Float32Array(192);let n=0;for(let i=0;i<192;i++){c.v[i]=c.d[i]-m;n+=c.v[i]**2}n=Math.sqrt(n)+.6;for(let i=0;i<192;i++)c.v[i]/=n;c.m=m;c.near=9}}
+/* the one least like those taken, over and over */
+const far=(a,b)=>{let s=0;for(let i=0;i<192;i++)s+=(a.v[i]-b.v[i])**2;return Math.sqrt(s)+.35*Math.abs(a.m-b.m)};
+function take(n){
+  if(!picked.length){const f=C.reduce((a,b)=>b.q*b.sharp>a.q*a.sharp?b:a);add(f);n--}
+  for(;n>0;n--){let b=null,bs=.09;for(const c of C){if(c.in)continue;const s=c.near*c.q*(c.used?.8**c.used:1);if(s>bs){bs=s;b=c}}if(!b)break;for(const c of C)if(!c.in&&c.sharp>b.sharp&&c.near>.09&&far(c,b)<.22)b=c;add(b)}
+  function add(p){p.in=true;picked.push(p);for(const c of C){c.near=Math.min(c.near,far(c,p));if(c.scene===p.scene)c.used=(c.used||0)+1}}
+  picked.sort((a,b)=>a.t-b.t)}
+function draw(){
+  $('grid').textContent='';for(const p of picked){const b=document.createElement('button'),i=new Image;p.url=p.url||URL.createObjectURL(p.jpeg);i.src=p.url;i.alt=p.name;i.loading='lazy';b.title=p.name;b.className=p.on?'':'off';b.setAttribute('aria-pressed',p.on);b.append(i);b.onclick=()=>{p.on=!p.on;b.className=p.on?'':'off';b.setAttribute('aria-pressed',p.on);sum()};$('grid').append(b)}sum()}
+function sum(t){const n=picked.filter(p=>p.on).length;$('sum').textContent=t||`${n} photos of ${files} picked. Click a photo to leave it out.`+(videos?` Videos skipped: ${videos}.`:'')+(broken?` Could not be opened: ${broken}.`:'');$('save').disabled=!n;$('more').disabled=C.every(c=>c.in)}
+$('more').onclick=()=>{const n=picked.length;take(20);draw();if(picked.length===n)sum('The other photos are too much like those picked already.')};
+/* ---- zip ---- */
+const CT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})(),crc=b=>{let c=~0;for(let i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return~c>>>0};
+function zip(fs){const E=new TextEncoder,o=[],cd=[];let at=0,cs=0;for(const [n,b] of fs){const nm=E.encode(n),c=crc(b),h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,0x5D9E,true);h.setUint32(14,c,true);h.setUint32(18,b.length,true);h.setUint32(22,b.length,true);h.setUint16(26,nm.length,true);
+  d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,0x5D9E,true);d.setUint32(16,c,true);d.setUint32(20,b.length,true);d.setUint32(24,b.length,true);d.setUint16(28,nm.length,true);d.setUint32(42,at,true);
+  o.push(h.buffer,nm,b);cd.push(d.buffer,nm);at+=30+nm.length+b.length;cs+=46+nm.length}
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,fs.length,true);e.setUint16(10,fs.length,true);e.setUint32(12,cs,true);e.setUint32(16,at,true);return new Blob([...o,...cd,e.buffer],{type:'application/zip'})}
+$('save').onclick=async()=>{
+  $('save').disabled=true;sum('Making the archive…');$('save').disabled=true;const parts=[[]];let z=0,i=0;
+  for(const p of picked)if(p.on){const b=new Uint8Array(await p.jpeg.arrayBuffer());if(z+b.length>9e6){parts.push([]);z=0}parts[parts.length-1].push([`${String(++i).padStart(3,'0')}-s${p.scene}-${p.name.replace(/\.[^.]+$/,'').replace(/[^\w-]+/g,'_')}.jpg`,b]);z+=b.length+200}
+  for(let k=0;k<parts.length;k++){const a=document.createElement('a'),u=URL.createObjectURL(zip(parts[k]));a.href=u;a.download=parts.length>1?`photos-${k+1}.zip`:'photos.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);await new Promise(q=>setTimeout(q,700))}
+  sum(`Done, archives: ${parts.length}. They are in your downloads. If Chrome asks about several downloads, allow them.`);$('save').disabled=false};
+</script></body></html>

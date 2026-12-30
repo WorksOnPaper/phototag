@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tag check</title>
+<style>
+:root{--bg:#161817;--panel:#1f2221;--line:#343938;--ink:#eceeec;--dim:#a0a8a5;--ok:#7fc8a0;--bad:#f0907c;--unsure:#e3c06a;--focus:#8fc7ff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:#2a2e2c;border:1px solid var(--line);border-radius:6px;padding:7px 12px}button:hover{background:#343a37}
+button:disabled{opacity:.45;cursor:default}button.main{background:#d9e8df;color:#14201a;border-color:#d9e8df;font-weight:600}button.main:hover{background:#fff}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}[hidden]{display:none!important}
+#start{max-width:620px;margin:0 auto;padding:9vh 24px}h1{font-size:28px;line-height:1.2;margin:0 0 14px;text-wrap:balance}#start p,#start li{color:#cfd5d2}#start ol{padding-left:20px}#start li{margin:7px 0}
+#start label{display:inline-block;margin:14px 0 6px;padding:11px 18px;background:#d9e8df;color:#14201a;border-radius:6px;font-weight:600;cursor:pointer}#start label:focus-within{outline:2px solid var(--focus);outline-offset:2px}#dir{position:absolute;opacity:0;width:1px;height:1px}
+#msg{min-height:24px;color:var(--unsure)}
+#app{display:grid;grid-template:auto 1fr/1fr 350px;height:100vh}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+header .sp{flex:1}#prog{font-variant-numeric:tabular-nums;color:var(--dim)}select{background:#2a2e2c;border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:250px}
+#stage{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;position:relative}#cv{max-width:100%;max-height:100%;display:block}#load{position:absolute;color:var(--dim)}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}#body{overflow:auto;padding:14px;flex:1}
+#name{font-weight:600}#seen{color:var(--ok);margin-left:8px}h2{font-size:14px;margin:18px 0 7px;color:var(--dim);font-weight:600}
+.t{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:5px;padding:6px 10px}.t kbd{font:12px Consolas,monospace;color:var(--dim)}.t small{color:var(--dim);margin-left:6px}.t i{font-style:normal;font-size:13px}
+.ok i{color:var(--ok)}.bad{border-color:#74463c}.bad i{color:var(--bad)}.bad b{text-decoration:line-through;color:var(--dim)}.un{border-color:#6b5c33}.un i{color:var(--unsure)}.t b{font-weight:500}
+#q{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}#q::placeholder{color:var(--dim)}#sug,#quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#sug button,#quick button{padding:4px 9px;font-size:14px}#sug button:first-child{border-color:var(--focus)}
+#nav{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}#next{flex:1}#hint{color:var(--dim);font-size:13px;margin-top:18px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;max-width:460px;padding:22px}dialog::backdrop{background:#000a}dialog p{margin:0 0 14px}dialog .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:800px){#app{grid-template:auto 42vh 1fr/1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<section id="start"><h1>Check the tags on your photos</h1>
+<p>This page shows your photos with the tags the camera gave them. Reject the wrong ones and add the missing ones; the marks are used to measure and tune the model.</p>
+<ol><li>Choose the folder with the photos: the camera's card or a copy of it. The XMP files have to be beside the CR2s.</li><li>Go through as many as you like. The marks are kept in this browser, so you can go on later.</li><li>Press “Save the result” and unpack the archive into <code>data/private/marks</code>.</li></ol>
+<label>Choose a folder<input type="file" id="dir" webkitdirectory multiple></label>
+<p id="msg" role="status"></p><p>Chrome will ask about “uploading files to this site”. That is its standard wording: the page works on your computer only and sends nothing anywhere.</p></section>
+<div id="app" hidden><header><span id="prog"></span><label>Show <select id="mode"></select></label><span class="sp"></span><button id="save">Save the result</button></header>
+<div id="stage"><canvas id="cv" role="img" aria-label="Photo"></canvas><span id="load"></span></div>
+<aside><div id="body"><span id="name"></span><span id="seen"></span><h2>The camera's tags: click a wrong one</h2><div id="tags"></div><h2 id="addh">Add a missing one</h2><input id="q" placeholder="books, vinyl…" autocomplete="off" aria-labelledby="addh"><div id="sug"></div><div id="quick"></div>
+<p id="hint">First click: wrong. Second: not sure. Third: right again.<br>Keys: 1–9, 0, −, = for the tags, → done, ← back, / search.</p></div>
+<div id="nav"><button id="prev">← Back</button><button id="next" class="main">Done, next →</button></div></aside></div>
+<dialog id="dlg"><p id="dt"></p><div class="row"><button id="dc">Close</button><button id="dg" class="main">Save the archive</button></div></dialog>
+<script>
+'use strict';
+const NAMES=/*NAMES*/;
+const $=i=>document.getElementById(i);
+const KEY='phototag-marks-1',KEYS='1234567890-=',QUICK=['books','vinyl','cat','chair','sofa','lamp','person','window','flowers','night'];
+let M={};try{M=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+let P=[],L=[],at=0,recent=[],cache=new Map();
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(M))}catch(e){}};
+const mark=p=>M[p.id]||(M[p.id]={bad:[],unsure:[],add:[],done:false});
+/* ---- the folder ---- */
+$('dir').onchange=async e=>{
+  const f=[...e.target.files];if(!f.length)return;$('msg').textContent='Reading the tags…';
+  const g=new Map();
+  for(const x of f){const m=/^(.*)\.(cr2|jpe?g|xmp)$/i.exec(x.name);if(!m||x.name.startsWith('.'))continue;const k=(x.webkitRelativePath||x.name).replace(/\.[^.]+$/,'').toUpperCase(),t=m[2].toLowerCase();const o=g.get(k)||{};o[t==='xmp'?'xmp':t==='cr2'?'cr2':'jpg']=x;o.name=m[1];g.set(k,o)}
+  P=[];for(const o of g.values()){const s=o.cr2||o.jpg;if(!s)continue;P.push({file:s,cr2:!!o.cr2,xmp:o.xmp,name:o.name,id:o.name+'/'+s.size,tags:[]})}
+  P.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+  if(!P.length){$('msg').textContent='There is no CR2 or JPEG in this folder. Choose DCIM or 100CANON.';return}
+  let n=0;for(const p of P)if(p.xmp){try{const d=new DOMParser().parseFromString(await p.xmp.text(),'text/xml'),s=d.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/','subject')[0];if(s)p.tags=[...s.getElementsByTagNameNS('http://www.w3.org/1999/02/22-rdf-syntax-ns#','li')].map(x=>x.textContent.trim()).filter(Boolean);n++}catch(e){}}
+  if(!n){$('msg').textContent=`${P.length} photos, but no XMP. The tags are in XMP files beside the CR2s: copy them together.`;return}
+  modes();$('start').hidden=true;$('app').hidden=false;choose('mix')};
+/* a varied lot: rare tags first, neighbours last */
+function varied(n){
+  const c={},near=new Set,out=new Set(P.filter(p=>M[p.id]&&M[p.id].done));for(const p of out)for(const t of p.tags)c[t]=(c[t]||0)+1;
+  const ix=new Map(P.map((p,i)=>[p,i]));for(const p of out)for(let d=-2;d<=2;d++)near.add(ix.get(p)+d);
+  while(out.size<Math.min(n,P.length)){let b=null,bs=-1;for(const p of P){if(out.has(p))continue;const l=p.tags.length?p.tags.reduce((s,t)=>s+1/(1+(c[t]||0)),0)/Math.sqrt(p.tags.length):.6,s=l*(near.has(ix.get(p))?.35:1);if(s>bs){bs=s;b=p}}
+    out.add(b);for(const t of b.tags)c[t]=(c[t]||0)+1;for(let d=-2;d<=2;d++)near.add(ix.get(b)+d)}
+  return P.filter(p=>out.has(p))}
+function modes(){
+  const c={};for(const p of P)for(const t of p.tags)c[t]=(c[t]||0)+1;const s=$('mode'),k=s.value;s.textContent='';
+  const o=(v,t)=>{const e=document.createElement('option');e.value=v;e.textContent=t;return e};
+  s.append(o('mix',P.length>200?'the 200 most varied':'all photos'));if(P.length>200)s.append(o('all',`all ${P.length}`));s.append(o('none',`without tags (${P.filter(p=>!p.tags.length).length})`));
+  const g=document.createElement('optgroup');g.label='Only with the tag';for(const t of Object.keys(c).sort())g.append(o('t:'+t,`${t} (${c[t]})`));s.append(g);if(k)s.value=k}
+function choose(v){$('mode').value=v;L=v==='mix'?varied(200):v==='all'?P:v==='none'?P.filter(p=>!p.tags.length):P.filter(p=>p.tags.includes(v.slice(2)));at=Math.max(0,L.findIndex(p=>!(M[p.id]&&M[p.id].done)));show()}
+$('mode').onchange=e=>{choose(e.target.value);e.target.blur()};
+/* ---- the picture inside a CR2: it is a TIFF; directory 0 has the big JPEG, directory 1 the thumbnail the camera's model looks at ---- */
+async function inside(p){
+  if(!p.cr2)return{jpeg:p.file,turn:0};
+  const v=new DataView(await p.file.slice(0,262144).arrayBuffer()),le=v.getUint16(0)===0x4949;
+  const dir=o=>{const r={},n=v.getUint16(o,le);for(let i=0;i<n;i++){const q=o+2+i*12,t=v.getUint16(q,le),y=v.getUint16(q+2,le);r[t]=y===3?v.getUint16(q+8,le):v.getUint32(q+8,le)}r.next=v.getUint32(o+2+n*12,le);return r};
+  const a=dir(v.getUint32(4,le)),b=a.next?dir(a.next):{},cut=(o,n)=>p.file.slice(o,o+n,'image/jpeg');
+  return{jpeg:cut(a[0x111],a[0x117]),turn:a[0x112]||1,thumb:b[0x201]?cut(b[0x201],b[0x202]):null}}
+async function pic(p){
+  if(cache.has(p))return cache.get(p);
+  const w=(async()=>{const i=await inside(p),b=await createImageBitmap(i.jpeg);const k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);b.close();return{c,...i}})();
+  cache.set(p,w);w.catch(()=>cache.delete(p));while(cache.size>5)cache.delete(cache.keys().next().value);return w}
+async function show(){
+  const p=L[at];side();if(!p)return;$('load').textContent='';const tm=setTimeout(()=>{if(L[at]===p){$('cv').style.visibility='hidden';$('load').textContent='Opening the photo…'}},180);
+  try{const r=await pic(p);clearTimeout(tm);if(L[at]!==p)return;const c=$('cv'),x=c.getContext('2d'),t=r.turn,s=r.c,side=t===6||t===8;c.width=side?s.height:s.width;c.height=side?s.width:s.height;
+    if(t===6){x.translate(c.width,0);x.rotate(Math.PI/2)}else if(t===8){x.translate(0,c.height);x.rotate(-Math.PI/2)}else if(t===3){x.translate(c.width,c.height);x.rotate(Math.PI)}x.drawImage(s,0,0);c.style.visibility='visible';$('load').textContent='';
+    for(const q of [L[at+1],L[at+2]])if(q)await pic(q).catch(()=>{})}
+  catch(e){clearTimeout(tm);if(L[at]===p){$('cv').style.visibility='hidden';$('load').textContent='This photo can\'t be opened. Go on to the next one.'}}}
+/* ---- the tags ---- */
+const el=(n,c,t)=>{const e=document.createElement(n);if(c)e.className=c;if(t!=null)e.textContent=t;return e};
+function side(){
+  const p=L[at],d=P.filter(q=>M[q.id]&&M[q.id].done).length;$('prog').textContent=L.length?`${at+1} of ${L.length}, ${d} checked in all`:'There are no such photos';$('prev').disabled=!at;$('next').disabled=!p;$('tags').textContent='';$('quick').textContent='';$('name').textContent=p?p.name:'';$('seen').textContent='';if(!p)return;
+  const m=M[p.id]||{bad:[],unsure:[],add:[]};$('seen').textContent=m.done?'checked':'';
+  p.tags.forEach((t,i)=>{const s=m.bad.includes(t)?'bad':m.unsure.includes(t)?'un':'ok',b=el('button','t '+s),n=el('span');n.append(el('b','',t));b.append(el('kbd','',KEYS[i]||''),n,el('i','',{bad:'wrong',un:'not sure',ok:'✓'}[s]));b.onclick=()=>turn(i);$('tags').append(b)});
+  if(!p.tags.length)$('tags').append(el('p','','The camera gave it no tags.'));
+  m.add.forEach(t=>{const b=el('button','t ok'),n=el('span');n.append(el('b','',t));b.append(el('kbd','','+'),n,el('i','','remove'));b.onclick=()=>{m.add=m.add.filter(x=>x!==t);keep();side()};$('tags').append(b)});
+  for(const t of [...new Set([...recent,...QUICK])].filter(t=>!p.tags.includes(t)&&!m.add.includes(t)).slice(0,12)){const b=el('button','','+ '+t);b.onclick=()=>add(t);$('quick').append(b)}}
+function turn(i){const p=L[at],t=p&&p.tags[i];if(!t)return;const m=mark(p);if(m.bad.includes(t)){m.bad=m.bad.filter(x=>x!==t);m.unsure.push(t)}else if(m.unsure.includes(t))m.unsure=m.unsure.filter(x=>x!==t);else m.bad.push(t);keep();side()}
+function add(t){const p=L[at];if(!p)return;const m=mark(p);if(p.tags.includes(t)){m.bad=m.bad.filter(x=>x!==t);m.unsure=m.unsure.filter(x=>x!==t)}else if(!m.add.includes(t))m.add.push(t);recent=[t,...recent.filter(x=>x!==t)].slice(0,8);$('q').value='';$('sug').textContent='';keep();side()}
+function found(){const q=$('q').value.trim().toLowerCase();if(!q)return[];const r=NAMES.map(t=>[t,t.startsWith(q)?0:t.includes(q)?1:9]).filter(x=>x[1]<9).sort((a,b)=>a[1]-b[1]);return r.slice(0,8).map(x=>x[0])}
+$('q').oninput=()=>{const r=found();$('sug').textContent='';for(const t of r){const b=el('button','',t);b.onclick=()=>{add(t);$('q').focus()};$('sug').append(b)}if(!r.length&&$('q').value.trim())$('sug').append(el('span','','There is no such tag.'))};
+$('q').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){const r=found();if(r[0])add(r[0])}else if(e.key==='Escape'){$('q').value='';$('sug').textContent='';$('q').blur()}};
+const go=d=>{at=Math.min(L.length-1,Math.max(0,at+d));show()};
+$('next').onclick=()=>{const p=L[at];if(!p)return;mark(p).done=true;keep();if(at<L.length-1)go(1);else{side();ask()}};$('prev').onclick=()=>go(-1);
+document.onkeydown=e=>{if($('app').hidden||$('dlg').open||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;const i=KEYS.indexOf(e.key);if(e.key==='ArrowRight'){e.preventDefault();$('next').click()}else if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='/'){e.preventDefault();$('q').focus()}else if(i>=0)turn(i)};
+/* ---- the result: zip files without compression, of 9 MB at the most ---- */
+const CT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})(),crc=b=>{let c=~0;for(let i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return~c>>>0};
+function zip(fs){const E=new TextEncoder,o=[],cd=[];let at=0,cs=0;for(const [n,b] of fs){const nm=E.encode(n),c=crc(b),h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,0x5D9E,true);h.setUint32(14,c,true);h.setUint32(18,b.length,true);h.setUint32(22,b.length,true);h.setUint16(26,nm.length,true);
+  d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,0x5D9E,true);d.setUint32(16,c,true);d.setUint32(20,b.length,true);d.setUint32(24,b.length,true);d.setUint16(28,nm.length,true);d.setUint32(42,at,true);
+  o.push(h.buffer,nm,b);cd.push(d.buffer,nm);at+=30+nm.length+b.length;cs+=46+nm.length}
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,fs.length,true);e.setUint16(10,fs.length,true);e.setUint32(12,cs,true);e.setUint32(16,at,true);return new Blob([...o,...cd,e.buffer],{type:'application/zip'})}
+const bytes=async b=>new Uint8Array(await b.arrayBuffer()),ready=()=>P.filter(p=>M[p.id]&&M[p.id].done);
+function ask(){const n=ready().length;$('dt').textContent=n?`Photos checked: ${n}. The archive holds your marks and copies of these photos, 640 pixels at the most. Over 9 MB it is split into several files, and Chrome may ask to allow several downloads.`:'No photo is checked yet. Press “Done, next” after each one.';$('dg').disabled=!n;$('dg').hidden=!n;$('dlg').showModal()}
+$('save').onclick=ask;$('dc').onclick=()=>$('dlg').close();
+$('dg').onclick=async()=>{
+  $('dg').disabled=true;const R=ready(),J={kind:'phototag marks',version:1,made:new Date().toISOString(),photos:[]},A=[];let fail=0;
+  for(let i=0;i<R.length;i++){const p=R[i],m=M[p.id];$('dt').textContent=`Preparing photo ${i+1} of ${R.length}…`;const r={name:p.name,size:p.file.size,tags:p.tags,wrong:m.bad,unsure:m.unsure,missing:m.add};
+    try{const s=await inside(p),b=await createImageBitmap(s.jpeg),k=Math.min(1,640/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);b.close();
+      r.turn=s.turn;r.photo=`photos/${p.name}-${p.file.size}.jpg`;A.push([r.photo,await bytes(await new Promise(q=>c.toBlob(q,'image/jpeg',.85)))]);if(s.thumb){r.thumb=`thumbs/${p.name}-${p.file.size}.jpg`;A.push([r.thumb,await bytes(s.thumb)])}}catch(e){fail++;delete r.photo}
+    J.photos.push(r)}
+  const parts=[[['marks.json',new TextEncoder().encode(JSON.stringify(J))]]];let z=parts[0][0][1].length;for(const f of A){if(z+f[1].length>9e6){parts.push([]);z=0}parts[parts.length-1].push(f);z+=f[1].length+200}
+  for(let i=0;i<parts.length;i++){const a=document.createElement('a'),u=URL.createObjectURL(zip(parts[i]));a.href=u;a.download=parts.length>1?`tag-check-${i+1}.zip`:'tag-check.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);await new Promise(q=>setTimeout(q,700))}
+  $('dt').textContent=`Done, files: ${parts.length}. They are in your downloads: unpack them into data/private/marks.`+(fail?` Photos that could not be read: ${fail}.`:'');$('dg').hidden=true};
+</script></body></html>
